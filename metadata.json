@@ -1,0 +1,6 @@
+{
+  "name": "Vistani Camp Compendium",
+  "description": "Interactive Dungeon Master console for running all seven canonical Vistani tribes and Mortu exiles across Barovia and the Mists—complete with caravan blueprints, outfits, rituals, Player View vs. DM Reality switches, and tribe-specific encounter tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
