@@ -21,6 +21,7 @@ import type {
 } from '../types/vistani';
 import { TRIBE_CAMPS } from '../data/vistaniData';
 import { NpcAvatar, NpcVisualStudio } from './NpcVisuals';
+import type { CustomNpcVisual, PortraitGenStyle, TokenRingStyle } from '../utils/portraitStorage';
 
 type RollMode = 'normal' | 'advantage' | 'disadvantage';
 
@@ -109,6 +110,11 @@ interface NpcSheetPanelProps {
   onUpdateRuntime: (next: NpcRuntimeState) => void;
   perspective: PerspectiveMode;
   onJumpToCamp?: (tribeId: TribeId) => void;
+  customVisual?: CustomNpcVisual;
+  onUploadPortrait?: (file: File) => Promise<void>;
+  onGeneratePortrait?: (style: PortraitGenStyle) => Promise<void>;
+  onResetPortrait?: () => Promise<void>;
+  onUpdateVisualPrefs?: (prefs: { ringStyle?: TokenRingStyle; showNameBanner?: boolean }) => void;
 }
 
 export function NpcSheetPanel({
@@ -117,6 +123,11 @@ export function NpcSheetPanel({
   onUpdateRuntime,
   perspective,
   onJumpToCamp,
+  customVisual,
+  onUploadPortrait,
+  onGeneratePortrait,
+  onResetPortrait,
+  onUpdateVisualPrefs,
 }: NpcSheetPanelProps) {
   const [rollMode, setRollMode] = useState<RollMode>('normal');
   const [rollLog, setRollLog] = useState<RollEntry[]>([]);
@@ -236,7 +247,12 @@ export function NpcSheetPanel({
       <div className="rounded-xl border border-[#D6D2C7] bg-[#FFFFFF] p-5 lg:p-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-[#E5E1D8] pb-4">
           <div className="flex items-start gap-4 min-w-0">
-            <NpcAvatar npc={npc} size="lg" hpRatio={runtime.currentHp / npc.maxHp} />
+            <NpcAvatar
+              npc={npc}
+              customVisual={customVisual}
+              size="lg"
+              hpRatio={runtime.currentHp / npc.maxHp}
+            />
             <div className="space-y-1 min-w-0">
               <p className="text-xs text-[#646770]">
                 {tribe ? `${tribe.name} (${tribe.tasque})` : npc.tribeId} · {npc.archetype} · CR{' '}
@@ -581,7 +597,16 @@ export function NpcSheetPanel({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left Column: Portrait/Token/Profile Studio, Skills, Resource Trackers, Attitude & Conditions */}
         <div className="lg:col-span-5 space-y-6">
-          <NpcVisualStudio key={npc.id} npc={npc} hpPercent={hpPercent} />
+          <NpcVisualStudio
+            key={npc.id}
+            npc={npc}
+            customVisual={customVisual}
+            hpPercent={hpPercent}
+            onUploadPortrait={onUploadPortrait}
+            onGeneratePortrait={onGeneratePortrait}
+            onResetPortrait={onResetPortrait}
+            onUpdatePrefs={onUpdateVisualPrefs}
+          />
 
           {/* Clickable Proficient Skills */}
           <section className="space-y-2.5">

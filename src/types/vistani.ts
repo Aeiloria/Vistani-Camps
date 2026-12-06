@@ -192,3 +192,41 @@ export interface RitualEntry {
   description: string;
   dmTableHook: string;
 }
+
+export interface MiniRpgChoice {
+  id: string;
+  label: string;
+  skillCheck?: {
+    skill: string;
+    dc: number;
+  };
+  nextNodeId: string;
+  failNodeId?: string;
+  trustDelta?: number;
+  tensionDelta?: number;
+  grantItem?: string;
+}
+
+export interface MiniRpgNode {
+  id: string;
+  narration: string;
+  npcDialogue?: string;
+  dmHint?: string;
+  choices?: MiniRpgChoice[];
+  ending?: {
+    outcome: 'boon' | 'guarded' | 'slight';
+    title: string;
+    rewardSummary: string;
+    suggestedSignal: SignalLevel;
+    noteLogEntry: string;
+  };
+}
+
+export interface MiniRpgScenario {
+  interactionId: string;
+  npcId: string;
+  location: string;
+  openingGoal: string;
+  startNodeId: string;
+  nodes: Record<string, MiniRpgNode>;
+}

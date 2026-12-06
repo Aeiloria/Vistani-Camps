@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Eye, EyeOff, CheckSquare, Square, RotateCcw, Info } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  CheckSquare,
+  Square,
+  RotateCcw,
+  Info,
+  Play,
+  ChevronUp,
+  Swords,
+} from 'lucide-react';
 import type {
   CampTab,
   EncounterMode,
@@ -18,8 +28,12 @@ import {
 } from './tools/BoemManusaTools';
 import { SIGNAL_META, SIGNAL_ORDER } from './StandingSignalLegend';
 import { getNpcsByTribe } from '../data/npcData';
-import { getDefaultNpcRuntimeState, NpcSheetPanel } from './NpcSheetPanel';
-import { NpcAvatar } from './NpcVisuals';
+import { getDefaultNpcRuntimeState } from './NpcSheetPanel';
+import { MINI_RPG_SCENARIOS } from '../data/miniRpgData';
+import { InteractionMiniRpg } from './InteractionMiniRpg';
+import { TribeEncounterSheets } from './TribeEncounterSheets';
+import type { NpcCharacter } from '../types/vistani';
+import type { CustomNpcVisual, PortraitGenStyle, TokenRingStyle } from '../utils/portraitStorage';
 
 interface CampWorkspaceProps {
   tribe: TribeCamp;
@@ -32,6 +46,14 @@ interface CampWorkspaceProps {
   onChangeNote: (note: string) => void;
   npcStates: Record<string, NpcRuntimeState>;
   onUpdateNpcState: (npcId: string, next: NpcRuntimeState) => void;
+  customVisuals: Record<string, CustomNpcVisual>;
+  onUploadNpcPortrait: (npcId: string, file: File) => Promise<void>;
+  onGenerateNpcPortrait: (npc: NpcCharacter, style: PortraitGenStyle) => Promise<void>;
+  onResetNpcPortrait: (npcId: string) => Promise<void>;
+  onUpdateNpcVisualPrefs: (
+    npcId: string,
+    prefs: { ringStyle?: TokenRingStyle; showNameBanner?: boolean; trackerTag?: string },
+  ) => void;
 }
 
 const CAMP_TABS: Array<{ id: CampTab; label: string }> = [
@@ -60,23 +82,48 @@ export function CampWorkspace({
   onChangeNote,
   npcStates,
   onUpdateNpcState,
+  customVisuals,
+  onUploadNpcPortrait,
+  onGenerateNpcPortrait,
+  onResetNpcPortrait,
+  onUpdateNpcVisualPrefs,
 }: CampWorkspaceProps) {
   const campNpcs = getNpcsByTribe(tribe.id);
   const [activeTab, setActiveTab] = useState<CampTab>('overview');
-  const [selectedNpcId, setSelectedNpcId] = useState<string>(campNpcs[0]?.id ?? '');
+  const [encounterTrayOpen, setEncounterTrayOpen] = useState<boolean>(false);
   const [encounterMode, setEncounterMode] = useState<EncounterMode>('wanderers');
   const [perspective, setPerspective] = useState<PerspectiveMode>('dm');
   const [selectedBeatId, setSelectedBeatId] = useState<string>(tribe.timeline[0]?.id ?? 'dusk');
   const [naiatWoodsMode, setNaiatWoodsMode] = useState(false);
   const [manusaWraithform, setManusaWraithform] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const [openMiniRpgIds, setOpenMiniRpgIds] = useState<string[]>([]);
+  const [completedRpgResults, setCompletedRpgResults] = useState<
+    Record<string, { outcome: 'boon' | 'guarded' | 'slight'; title: string }>
+  >({});
+
+  const toggleMiniRpg = (sceneId: string) => {
+    setOpenMiniRpgIds((prev) =>
+      prev.includes(sceneId) ? prev.filter((id) => id !== sceneId) : [...prev, sceneId],
+    );
+  };
+
+  const handleAppendNoteLine = (line: string) => {
+    const trimmed = sessionNote.trim();
+    const next = trimmed ? `${trimmed}\n- ${line}` : `- ${line}`;
+    onChangeNote(next);
+  };
 
   const currentMode = tribe.modes[encounterMode];
   const currentBeat =
     tribe.timeline.find((beat) => beat.id === selectedBeatId) ?? tribe.timeline[0];
   const currentSignalData = tribe.signals[activeSignal];
   const activeSignalMeta = SIGNAL_META[activeSignal];
-  const activeNpc = campNpcs.find((n) => n.id === selectedNpcId) ?? campNpcs[0];
+
+  const woundedOrConditionCount = campNpcs.filter((npc) => {
+    const st = npcStates[npc.id] ?? getDefaultNpcRuntimeState(npc);
+    return st.currentHp < npc.maxHp || st.conditions.length > 0;
+  }).length;
 
   const isDimmedAtmosphere =
     (tribe.id === 'naiat' && (naiatWoodsMode || encounterMode === 'natural')) ||
@@ -149,6 +196,28 @@ export function CampWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeTab !== 'npcs' && (
+            <button
+              type="button"
+              onClick={() => setEncounterTrayOpen((prev) => !prev)}
+              aria-expanded={encounterTrayOpen}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                encounterTrayOpen
+                  ? 'bg-[#6E2B3A] border-[#6E2B3A] text-[#FAF8F5]'
+                  : woundedOrConditionCount > 0
+                    ? 'bg-[#FCEBEE] border-[#E09BA5] text-[#8E1F2E]'
+                    : 'bg-[#FFFFFF] border-[#D6D2C7] text-[#3C3F47] hover:border-[#6E2B3A] hover:text-[#6E2B3A]'
+              }`}
+            >
+              <Swords className="w-3.5 h-3.5 shrink-0" />
+              {encounterTrayOpen
+                ? 'Hide Encounter Sheets'
+                : woundedOrConditionCount > 0
+                  ? `Encounter Sheets (${woundedOrConditionCount} Active)`
+                  : `Encounter Sheets (${campNpcs.length})`}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenSignalLegend}
@@ -183,7 +252,7 @@ export function CampWorkspace({
         </div>
       </section>
 
-      {/* 5 Core Camp Tabs */}
+      {/* 6 Core Camp Tabs */}
       <nav
         aria-label="Camp sections"
         className="flex items-center gap-6 overflow-x-auto border-b border-[#DCD8CE]"
@@ -206,6 +275,27 @@ export function CampWorkspace({
           );
         })}
       </nav>
+
+      {/* Optional Persistent Live Encounter Quick-Tray on Any Camp Tab */}
+      {activeTab !== 'npcs' && encounterTrayOpen && (
+        <TribeEncounterSheets
+          tribe={tribe}
+          campNpcs={campNpcs}
+          npcStates={npcStates}
+          onUpdateNpcState={onUpdateNpcState}
+          perspective={perspective}
+          customVisuals={customVisuals}
+          onUploadNpcPortrait={onUploadNpcPortrait}
+          onGenerateNpcPortrait={onGenerateNpcPortrait}
+          onResetNpcPortrait={onResetNpcPortrait}
+          onUpdateNpcVisualPrefs={onUpdateNpcVisualPrefs}
+          compactTray
+          onOpenFullTab={() => {
+            setEncounterTrayOpen(false);
+            setActiveTab('npcs');
+          }}
+        />
+      )}
 
       {/* TAB 1: OVERVIEW & SPECIALIZED INTERACTIVE TOOLS */}
       {activeTab === 'overview' && (
@@ -289,83 +379,20 @@ export function CampWorkspace({
         </div>
       )}
 
-      {/* TAB 2: INTERACTABLE CAMP NPC CHARACTER SHEETS */}
-      {activeTab === 'npcs' && activeNpc && (
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <h2 className="text-2xl font-semibold text-[#2D3038]">
-                  {tribe.name} Camp Character Sheets
-                </h2>
-                <p className="text-sm text-[#5A5D66]">
-                  Select any camp NPC to roll checks, attacks, or initiative and track live HP, charges, conditions, and DM notes.
-                </p>
-              </div>
-              <span className="text-xs font-mono tabular-nums text-[#646770]">
-                {campNpcs.length} Interactable Sheets
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {campNpcs.map((npc) => {
-                const state = npcStates[npc.id] ?? getDefaultNpcRuntimeState(npc);
-                const selected = npc.id === activeNpc.id;
-                return (
-                  <button
-                    key={npc.id}
-                    type="button"
-                    onClick={() => setSelectedNpcId(npc.id)}
-                    className={`text-left p-3 rounded-lg border transition-colors flex items-center justify-between gap-3 ${
-                      selected
-                        ? 'bg-[#FFFFFF] border-[#6E2B3A] shadow-xs'
-                        : 'bg-[#ECEAE3]/75 border-[#D6D2C7] hover:bg-[#FFFFFF]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <NpcAvatar npc={npc} size="sm" hpRatio={state.currentHp / npc.maxHp} />
-                      <div className="min-w-0">
-                        <p
-                          className={`text-sm font-semibold truncate ${
-                            selected ? 'text-[#6E2B3A]' : 'text-[#2D3038]'
-                          }`}
-                        >
-                          {npc.name}
-                        </p>
-                        <p className="text-xs text-[#5A5D66] truncate">{npc.archetype}</p>
-                      </div>
-                    </div>
-                    <div className="text-right font-mono tabular-nums text-xs shrink-0">
-                      <span
-                        className={`block font-medium ${
-                          state.currentHp === 0
-                            ? 'text-[#8E1F2E]'
-                            : state.currentHp <= npc.maxHp * 0.5
-                              ? 'text-[#7C4A0C]'
-                              : 'text-[#1E5E3A]'
-                        }`}
-                      >
-                        {state.currentHp}/{npc.maxHp} HP
-                      </span>
-                      <span className="block text-[11px] text-[#646770]">
-                        CR {npc.cr}
-                        {state.conditions.length > 0 ? ` · ${state.conditions.length} cond` : ''}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <NpcSheetPanel
-            key={activeNpc.id}
-            npc={activeNpc}
-            runtime={npcStates[activeNpc.id] ?? getDefaultNpcRuntimeState(activeNpc)}
-            onUpdateRuntime={(next) => onUpdateNpcState(activeNpc.id, next)}
-            perspective={perspective}
-          />
-        </div>
+      {/* TAB 2: ALL INTERACTABLE CAMP NPC CHARACTER SHEETS */}
+      {activeTab === 'npcs' && (
+        <TribeEncounterSheets
+          tribe={tribe}
+          campNpcs={campNpcs}
+          npcStates={npcStates}
+          onUpdateNpcState={onUpdateNpcState}
+          perspective={perspective}
+          customVisuals={customVisuals}
+          onUploadNpcPortrait={onUploadNpcPortrait}
+          onGenerateNpcPortrait={onGenerateNpcPortrait}
+          onResetNpcPortrait={onResetNpcPortrait}
+          onUpdateNpcVisualPrefs={onUpdateNpcVisualPrefs}
+        />
       )}
 
       {/* TAB 3: CARAVAN & CANON OUTFITS */}
@@ -545,31 +572,98 @@ export function CampWorkspace({
             </div>
 
             <div className="divide-y divide-[#DFDBD2] border-y border-[#DFDBD2]">
-              {tribe.intimateInteractions.map((scene) => (
-                <article key={scene.id} className="py-5 space-y-3">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-xl font-semibold text-[#2D3038]">{scene.title}</h3>
-                    <span className="text-xs font-medium text-[#6E2B3A]">
-                      Target: {scene.hookTarget}
-                    </span>
-                  </div>
-                  <p className="text-sm text-[#454851] leading-relaxed">{scene.setup}</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 text-sm">
-                    <div>
-                      <p className="text-xs text-[#646770] mb-1">Player Takeaway</p>
-                      <p className="text-[#383B43]">{scene.playerTakeaway}</p>
+              {tribe.intimateInteractions.map((scene) => {
+                const scenario = MINI_RPG_SCENARIOS[scene.id];
+                const isRpgOpen = openMiniRpgIds.includes(scene.id);
+                const result = completedRpgResults[scene.id];
+
+                return (
+                  <article key={scene.id} className="py-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <h3 className="text-xl font-semibold text-[#2D3038]">{scene.title}</h3>
+                        <p className="text-xs text-[#646770]">
+                          <span className="font-medium text-[#6E2B3A]">Target: {scene.hookTarget}</span>
+                          {result && (
+                            <>
+                              {' '}
+                              ·{' '}
+                              <span
+                                className={
+                                  result.outcome === 'boon'
+                                    ? 'text-[#1E5E3A] font-medium'
+                                    : result.outcome === 'slight'
+                                      ? 'text-[#8E1F2E] font-medium'
+                                      : 'text-[#7C4A0C] font-medium'
+                                }
+                              >
+                                Last Run: {result.title}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+
+                      {scenario && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMiniRpg(scene.id)}
+                          aria-expanded={isRpgOpen}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                            isRpgOpen
+                              ? 'bg-[#6E2B3A] border-[#6E2B3A] text-[#FAF8F5] hover:bg-[#5B2230]'
+                              : 'bg-[#FFFFFF] border-[#B97A88] text-[#6E2B3A] hover:bg-[#F8ECEE]'
+                          }`}
+                        >
+                          {isRpgOpen ? (
+                            <>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                              Hide Text RPG
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3.5 h-3.5" />
+                              Play Text RPG
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-[#6E2B3A] mb-1">DM Truth</p>
-                      <p className="text-[#383B43]">
-                        {perspective === 'dm'
-                          ? scene.dmTruth
-                          : 'Switch to DM Reality to inspect the hidden consequence of this scene.'}
-                      </p>
+
+                    <p className="text-sm text-[#454851] leading-relaxed">{scene.setup}</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 text-sm">
+                      <div>
+                        <p className="text-xs text-[#646770] mb-1">Player Takeaway</p>
+                        <p className="text-[#383B43]">{scene.playerTakeaway}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-[#6E2B3A] mb-1">DM Truth</p>
+                        <p className="text-[#383B43]">
+                          {perspective === 'dm'
+                            ? scene.dmTruth
+                            : 'Switch to DM Reality to inspect the hidden consequence of this scene.'}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              ))}
+
+                    {scenario && isRpgOpen && (
+                      <InteractionMiniRpg
+                        scenario={scenario}
+                        perspective={perspective}
+                        customVisual={customVisuals[scenario.npcId]}
+                        onApplySignal={onChangeSignal}
+                        onAppendNote={handleAppendNoteLine}
+                        onCompleteOutcome={(outcome, title) =>
+                          setCompletedRpgResults((prev) => ({
+                            ...prev,
+                            [scene.id]: { outcome, title },
+                          }))
+                        }
+                      />
+                    )}
+                  </article>
+                );
+              })}
             </div>
           </section>
 

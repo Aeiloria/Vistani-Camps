@@ -1,8 +1,24 @@
-import { useState } from 'react';
-import { Download, CircleDot, UserSquare2, UserCircle2, Check } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Download,
+  CircleDot,
+  UserSquare2,
+  UserCircle2,
+  Check,
+  Upload,
+  Sparkles,
+  RotateCcw,
+} from 'lucide-react';
 import type { NpcCharacter, TribeId } from '../types/vistani';
+import {
+  isSafePortraitSrc,
+  PORTRAIT_GEN_STYLES,
+  type CustomNpcVisual,
+  type PortraitGenStyle,
+  type TokenRingStyle,
+} from '../utils/portraitStorage';
 
-export type TokenRingStyle = 'garnet' | 'brass' | 'silver' | 'slate';
+export type { TokenRingStyle, PortraitGenStyle, CustomNpcVisual };
 
 export const TOKEN_RING_STYLES: Record<
   TokenRingStyle,
@@ -52,6 +68,24 @@ export const TOKEN_RING_STYLES: Record<
     bannerBg: '#23384E',
     bannerText: '#FAF8F5',
   },
+  bronze: {
+    label: 'Bronze',
+    outer: '#6D4A35',
+    mid: '#A37456',
+    inner: '#EAD9C9',
+    tick: '#F7EDE2',
+    bannerBg: '#533726',
+    bannerText: '#FAF8F5',
+  },
+  plum: {
+    label: 'Dusk Plum',
+    outer: '#543A59',
+    mid: '#84628A',
+    inner: '#E4D8E8',
+    tick: '#F5EEF7',
+    bannerBg: '#422D46',
+    bannerText: '#FAF8F5',
+  },
 };
 
 export function getDefaultRingForTribe(tribeId: TribeId): TokenRingStyle {
@@ -60,11 +94,13 @@ export function getDefaultRingForTribe(tribeId: TribeId): TokenRingStyle {
     case 'naiat':
       return 'garnet';
     case 'equaar':
+      return 'bronze';
     case 'vatraska':
       return 'brass';
     case 'canjar':
-    case 'zarovan':
       return 'slate';
+    case 'zarovan':
+      return 'plum';
     case 'corvara':
     case 'mortu':
     default:
@@ -523,12 +559,27 @@ function renderPropSvg(prop: PortraitSpec['prop'], accent: string) {
   }
 }
 
-export function buildArchivalPortraitSvgString(npc: NpcCharacter): string {
-  const s = SVG_PORTRAIT_SPECS[npc.id] ?? SVG_PORTRAIT_SPECS['kamii-draga'];
+const VARIANT_BACKDROPS: Array<{ bgTop: string; bgBottom: string; halo: string }> = [
+  { bgTop: '#4A5161', bgBottom: '#7A5448', halo: '#E8CFAF' },
+  { bgTop: '#3E4C63', bgBottom: '#635A78', halo: '#D4E2F2' },
+  { bgTop: '#4A5B57', bgBottom: '#787863', halo: '#DEE3CE' },
+  { bgTop: '#564758', bgBottom: '#87575F', halo: '#EED6C4' },
+  { bgTop: '#485A66', bgBottom: '#7B7E85', halo: '#E4EAEF' },
+  { bgTop: '#5C4B42', bgBottom: '#8C6B50', halo: '#F0DEC0' },
+];
+
+export function buildArchivalPortraitSvgString(npc: NpcCharacter, variantSeed = 0): string {
+  const base = SVG_PORTRAIT_SPECS[npc.id] ?? SVG_PORTRAIT_SPECS['kamii-draga'];
+  const paletteOverride =
+    variantSeed > 0 ? VARIANT_BACKDROPS[Math.abs(variantSeed) % VARIANT_BACKDROPS.length] : null;
+  const s = paletteOverride ? { ...base, ...paletteOverride } : base;
+
   const isChild = npc.id === 'zarovan-vasile';
   const headY = isChild ? 124 : 112;
   const headRy = isChild ? 36 : 42;
   const headRx = isChild ? 30 : 34;
+  const haloRadius = variantSeed > 0 ? 70 + (variantSeed % 14) : 76;
+  const haloDash = variantSeed % 2 === 1 ? '6 4' : '3 5';
 
   const hairBack = (() => {
     switch (s.hairStyle) {
@@ -582,6 +633,11 @@ export function buildArchivalPortraitSvgString(npc: NpcCharacter): string {
     ? `<g opacity="0.28" transform="translate(8 -3)"><ellipse cx="128" cy="${headY}" rx="${headRx}" ry="${headRy}" fill="#9BB5CE" /><path d="M52 256 C56 196, 86 172, 128 172 C170 172, 200 196, 204 256 Z" fill="#9BB5CE" /></g>`
     : '';
 
+  const variantArch =
+    variantSeed > 0
+      ? `<path d="M36 256 L36 108 C36 52, 82 22, 128 22 C174 22, 220 52, 220 108 L220 256" fill="none" stroke="${s.halo}" stroke-opacity="0.28" stroke-width="1.6" />`
+      : '';
+
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512">
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
@@ -597,7 +653,8 @@ export function buildArchivalPortraitSvgString(npc: NpcCharacter): string {
     <rect width="256" height="256" fill="url(#halo)" />
     <path d="M0 192 Q64 166 128 184 T256 178 L256 256 L0 256 Z" fill="#FAF8F4" opacity="0.09" />
     <path d="M0 214 Q74 194 148 208 T256 198 L256 256 L0 256 Z" fill="#FAF8F4" opacity="0.07" />
-    <circle cx="128" cy="${headY}" r="76" fill="none" stroke="${s.halo}" stroke-opacity="0.22" stroke-width="1.2" stroke-dasharray="3 5" />
+    ${variantArch}
+    <circle cx="128" cy="${headY}" r="${haloRadius}" fill="none" stroke="${s.halo}" stroke-opacity="0.26" stroke-width="1.2" stroke-dasharray="${haloDash}" />
     ${glitchOverlay}
     ${hairBack}
     <path d="M44 256 C48 194, 84 168, 128 168 C172 168, 208 194, 212 256 Z" fill="${s.cloak}" />
@@ -619,29 +676,41 @@ export function buildArchivalPortraitSvgString(npc: NpcCharacter): string {
 
 export function NpcPortraitArt({
   npc,
+  customVisual,
   className = 'w-full h-full',
   showPropEmblem = true,
 }: {
   npc: NpcCharacter;
+  customVisual?: CustomNpcVisual;
   className?: string;
   showPropEmblem?: boolean;
 }) {
+  const safeCustomSrc =
+    customVisual?.imageDataUrl && isSafePortraitSrc(customVisual.imageDataUrl)
+      ? customVisual.imageDataUrl
+      : undefined;
+  const resolvedSrc = safeCustomSrc ?? npc.portraitImage;
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedSrc]);
+
   const s = SVG_PORTRAIT_SPECS[npc.id] ?? SVG_PORTRAIT_SPECS['kamii-draga'];
   const isChild = npc.id === 'zarovan-vasile';
   const headY = isChild ? 124 : 112;
   const headRy = isChild ? 36 : 42;
   const headRx = isChild ? 30 : 34;
 
-  if (npc.portraitImage && !imgFailed) {
+  if (resolvedSrc && !imgFailed) {
     return (
       <img
-        src={npc.portraitImage}
+        src={resolvedSrc}
         alt={`Portrait of ${npc.name}`}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
         style={
-          npc.portraitCropScale
+          !safeCustomSrc && npc.portraitCropScale
             ? { transform: `scale(${npc.portraitCropScale})` }
             : undefined
         }
@@ -861,10 +930,12 @@ export function NpcPortraitArt({
 /** Compact circular profile picture avatar for cards, roster rows, and headers */
 export function NpcAvatar({
   npc,
+  customVisual,
   size = 'md',
   hpRatio,
 }: {
   npc: NpcCharacter;
+  customVisual?: CustomNpcVisual;
   size?: 'sm' | 'md' | 'lg';
   hpRatio?: number;
 }) {
@@ -883,7 +954,7 @@ export function NpcAvatar({
     <div
       className={`${sizeClass} rounded-full overflow-hidden border-2 ${ringColor} bg-[#E5E2D9] shrink-0`}
     >
-      <NpcPortraitArt npc={npc} showPropEmblem={false} />
+      <NpcPortraitArt npc={npc} customVisual={customVisual} showPropEmblem={false} />
     </div>
   );
 }
@@ -891,18 +962,20 @@ export function NpcAvatar({
 /** Authentic VTT circular tabletop token preview with ornate engraved ring & optional live HP arc */
 export function NpcTokenPreview({
   npc,
+  customVisual,
   ringStyle,
   showNameBanner = true,
   hpPercent,
   size = 152,
 }: {
   npc: NpcCharacter;
+  customVisual?: CustomNpcVisual;
   ringStyle: TokenRingStyle;
   showNameBanner?: boolean;
   hpPercent?: number;
   size?: number;
 }) {
-  const ring = TOKEN_RING_STYLES[ringStyle];
+  const ring = TOKEN_RING_STYLES[ringStyle] ?? TOKEN_RING_STYLES.garnet;
   const shortName = npc.name.split('(')[0].trim();
   const radius = 92;
   const circumference = 2 * Math.PI * radius;
@@ -918,7 +991,7 @@ export function NpcTokenPreview({
         className="rounded-full overflow-hidden bg-[#E5E2D9]"
         style={{ width: size * 0.84, height: size * 0.84 }}
       >
-        <NpcPortraitArt npc={npc} showPropEmblem={false} />
+        <NpcPortraitArt npc={npc} customVisual={customVisual} showPropEmblem={false} />
       </div>
 
       {/* Ornate VTT Engraved Metallic Ring Overlay */}
@@ -989,6 +1062,7 @@ export async function downloadNpcAssetPng(
   variant: 'token' | 'portrait' | 'avatar',
   ringStyle: TokenRingStyle,
   showNameBanner: boolean,
+  customVisual?: CustomNpcVisual,
 ): Promise<void> {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -996,6 +1070,11 @@ export async function downloadNpcAssetPng(
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+
+  const safeCustomSrc =
+    customVisual?.imageDataUrl && isSafePortraitSrc(customVisual.imageDataUrl)
+      ? customVisual.imageDataUrl
+      : undefined;
 
   const loadSourceImage = async (): Promise<HTMLImageElement> => {
     const loadUrl = (url: string) =>
@@ -1007,9 +1086,10 @@ export async function downloadNpcAssetPng(
         img.src = url;
       });
 
-    if (npc.portraitImage) {
+    const preferredSrc = safeCustomSrc ?? npc.portraitImage;
+    if (preferredSrc) {
       try {
-        return await loadUrl(npc.portraitImage);
+        return await loadUrl(preferredSrc);
       } catch {
         // Fall through to SVG portrait
       }
@@ -1025,7 +1105,7 @@ export async function downloadNpcAssetPng(
   };
 
   const img = await loadSourceImage();
-  const scale = npc.portraitCropScale ?? 1;
+  const scale = !safeCustomSrc && npc.portraitCropScale ? npc.portraitCropScale : 1;
   const drawScaledImage = (drawSize: number, offset: number) => {
     const scaled = drawSize * scale;
     const shift = (scaled - drawSize) / 2;
@@ -1140,22 +1220,73 @@ export async function downloadNpcAssetPng(
 /** Interactive Portrait / VTT Token / Profile Picture Showcase Widget embedded on each NPC Sheet */
 export function NpcVisualStudio({
   npc,
+  customVisual,
   hpPercent,
+  onUploadPortrait,
+  onGeneratePortrait,
+  onResetPortrait,
+  onUpdatePrefs,
 }: {
   npc: NpcCharacter;
+  customVisual?: CustomNpcVisual;
   hpPercent: number;
+  onUploadPortrait?: (file: File) => Promise<void>;
+  onGeneratePortrait?: (style: PortraitGenStyle) => Promise<void>;
+  onResetPortrait?: () => Promise<void>;
+  onUpdatePrefs?: (prefs: { ringStyle?: TokenRingStyle; showNameBanner?: boolean }) => void;
 }) {
-  const [view, setView] = useState<'portrait' | 'token' | 'avatar'>('portrait');
-  const [ringStyle, setRingStyle] = useState<TokenRingStyle>(() =>
-    getDefaultRingForTribe(npc.tribeId),
+  const [view, setView] = useState<'portrait' | 'token' | 'avatar'>('token');
+  const [genStyle, setGenStyle] = useState<PortraitGenStyle>(
+    customVisual?.genStyle ?? 'candlelit-oil',
   );
-  const [showBanner, setShowBanner] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [downloadedTag, setDownloadedTag] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const ringStyle: TokenRingStyle = customVisual?.ringStyle ?? getDefaultRingForTribe(npc.tribeId);
+  const showBanner = customVisual?.showNameBanner ?? true;
+  const hasCustomImage = Boolean(customVisual?.imageDataUrl);
+
+  const sourceLabel = customVisual?.imageDataUrl
+    ? customVisual.source === 'upload'
+      ? 'Uploaded Art'
+      : customVisual.styleLabel ?? 'Generated Token'
+    : npc.portraitImage
+      ? 'Oil Portrait'
+      : 'Archival Plate';
 
   const handleDownload = async (variant: 'token' | 'portrait' | 'avatar') => {
-    await downloadNpcAssetPng(npc, variant, ringStyle, showBanner);
+    await downloadNpcAssetPng(npc, variant, ringStyle, showBanner, customVisual);
     setDownloadedTag(variant);
     window.setTimeout(() => setDownloadedTag(null), 2000);
+  };
+
+  const handleFileChange = async (file: File | undefined) => {
+    if (!file || !onUploadPortrait) return;
+    setErrorMsg(null);
+    setBusy(true);
+    try {
+      await onUploadPortrait(file);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Upload failed.');
+    } finally {
+      setBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!onGeneratePortrait) return;
+    setErrorMsg(null);
+    setBusy(true);
+    try {
+      await onGeneratePortrait(genStyle);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not generate token.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -1163,18 +1294,6 @@ export function NpcVisualStudio({
       {/* Mode Switcher Tabs */}
       <div className="flex items-center justify-between gap-2 border-b border-[#ECE9E1] pb-2.5">
         <div className="inline-flex rounded-md bg-[#ECEAE3] p-0.5 border border-[#D6D2C7]">
-          <button
-            type="button"
-            onClick={() => setView('portrait')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-              view === 'portrait'
-                ? 'bg-[#6E2B3A] text-[#FAF8F5]'
-                : 'text-[#52555E] hover:text-[#2D3038]'
-            }`}
-          >
-            <UserSquare2 className="w-3.5 h-3.5" />
-            Portrait
-          </button>
           <button
             type="button"
             onClick={() => setView('token')}
@@ -1186,6 +1305,18 @@ export function NpcVisualStudio({
           >
             <CircleDot className="w-3.5 h-3.5" />
             VTT Token
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('portrait')}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+              view === 'portrait'
+                ? 'bg-[#6E2B3A] text-[#FAF8F5]'
+                : 'text-[#52555E] hover:text-[#2D3038]'
+            }`}
+          >
+            <UserSquare2 className="w-3.5 h-3.5" />
+            Portrait
           </button>
           <button
             type="button"
@@ -1201,8 +1332,8 @@ export function NpcVisualStudio({
           </button>
         </div>
 
-        <span className="text-[11px] text-[#646770] hidden sm:inline">
-          {npc.portraitImage ? 'Oil Portrait' : 'Archival Plate'}
+        <span className="text-[11px] text-[#646770] truncate hidden sm:inline">
+          {sourceLabel}
         </span>
       </div>
 
@@ -1210,7 +1341,7 @@ export function NpcVisualStudio({
       <div className="flex flex-col items-center justify-center py-2">
         {view === 'portrait' && (
           <div className="w-48 h-48 sm:w-52 sm:h-52 rounded-lg overflow-hidden border border-[#CFCAC0] bg-[#ECEAE3]">
-            <NpcPortraitArt npc={npc} />
+            <NpcPortraitArt npc={npc} customVisual={customVisual} />
           </div>
         )}
 
@@ -1218,6 +1349,7 @@ export function NpcVisualStudio({
           <div className="space-y-3 flex flex-col items-center">
             <NpcTokenPreview
               npc={npc}
+              customVisual={customVisual}
               ringStyle={ringStyle}
               showNameBanner={showBanner}
               hpPercent={hpPercent}
@@ -1228,7 +1360,7 @@ export function NpcVisualStudio({
                 <button
                   key={styleKey}
                   type="button"
-                  onClick={() => setRingStyle(styleKey)}
+                  onClick={() => onUpdatePrefs?.({ ringStyle: styleKey })}
                   className={`px-2 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap ${
                     ringStyle === styleKey
                       ? 'bg-[#F8ECEE] border-[#B97A88] text-[#6E2B3A]'
@@ -1240,7 +1372,7 @@ export function NpcVisualStudio({
               ))}
               <button
                 type="button"
-                onClick={() => setShowBanner((prev) => !prev)}
+                onClick={() => onUpdatePrefs?.({ showNameBanner: !showBanner })}
                 className={`px-2 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap ${
                   showBanner
                     ? 'bg-[#FFFFFF] border-[#6E2B3A] text-[#2D3038]'
@@ -1257,19 +1389,88 @@ export function NpcVisualStudio({
           <div className="flex items-center justify-center gap-5 py-4">
             <div className="text-center space-y-1.5">
               <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-[#6E2B3A] bg-[#ECEAE3] mx-auto">
-                <NpcPortraitArt npc={npc} showPropEmblem={false} />
+                <NpcPortraitArt npc={npc} customVisual={customVisual} showPropEmblem={false} />
               </div>
               <p className="text-[11px] text-[#646770]">Round Avatar</p>
             </div>
             <div className="text-center space-y-1.5">
               <div className="w-24 h-24 rounded-xl overflow-hidden border border-[#CFCAC0] bg-[#ECEAE3] mx-auto">
-                <NpcPortraitArt npc={npc} showPropEmblem={false} />
+                <NpcPortraitArt npc={npc} customVisual={customVisual} showPropEmblem={false} />
               </div>
               <p className="text-[11px] text-[#646770]">Square Profile</p>
             </div>
           </div>
         )}
       </div>
+
+      {/* Upload & Generate Unique Token Controls */}
+      {(onUploadPortrait || onGeneratePortrait) && (
+        <div className="pt-2.5 border-t border-[#ECE9E1] space-y-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            onChange={(e) => handleFileChange(e.target.files?.[0])}
+          />
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onGeneratePortrait && (
+              <select
+                value={genStyle}
+                onChange={(e) => setGenStyle(e.target.value as PortraitGenStyle)}
+                aria-label="Portrait token finish style"
+                className="flex-1 min-w-[125px] rounded-md border border-[#D6D2C7] bg-[#F7F6F2] px-2 py-1.5 text-xs text-[#2D3038] focus:outline-none focus:border-[#6E2B3A]"
+              >
+                {PORTRAIT_GEN_STYLES.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {onGeneratePortrait && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleGenerate}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md bg-[#6E2B3A] text-[#FAF8F5] hover:bg-[#5B2230] disabled:opacity-60 transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Generate Token
+              </button>
+            )}
+
+            {onUploadPortrait && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#D6D2C7] bg-[#FFFFFF] text-[#2D3038] hover:border-[#6E2B3A] hover:text-[#6E2B3A] disabled:opacity-60 transition-colors whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Upload
+              </button>
+            )}
+
+            {hasCustomImage && onResetPortrait && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onResetPortrait()}
+                title="Revert to default portrait"
+                className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-md text-[#646770] hover:text-[#8E1F2E] transition-colors whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          {errorMsg && <p className="text-xs text-[#8E1F2E]">{errorMsg}</p>}
+        </div>
+      )}
 
       {/* Download PNG Bar */}
       <div className="pt-2.5 border-t border-[#ECE9E1] flex items-center justify-between gap-2">

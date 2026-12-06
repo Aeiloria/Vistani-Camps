@@ -1,12 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Download, Menu, X, Compass, Users } from 'lucide-react';
 import { TRIBE_CAMPS } from './data/vistaniData';
 import { VISTANI_NPCS } from './data/npcData';
-import type { NpcRuntimeState, SignalLevel, TasqueName, TribeId } from './types/vistani';
+import type { NpcCharacter, NpcRuntimeState, SignalLevel, TasqueName, TribeId } from './types/vistani';
 import { RouteAndRitualsView } from './components/RouteAndRitualsView';
 import { CampWorkspace } from './components/CampWorkspace';
 import { SIGNAL_META, StandingSignalLegend } from './components/StandingSignalLegend';
 import { NpcDirectoryView } from './components/NpcDirectoryView';
+import { buildArchivalPortraitSvgString } from './components/NpcVisuals';
+import {
+  deleteCustomNpcVisual,
+  generateUniqueNpcPortraitDataUrl,
+  loadAllCustomNpcVisuals,
+  PORTRAIT_GEN_STYLES,
+  processUploadedPortraitFile,
+  saveCustomNpcVisual,
+  type CustomNpcVisual,
+  type PortraitGenStyle,
+  type TokenRingStyle,
+} from './utils/portraitStorage';
 
 type ActiveView = 'overview' | 'npcs' | TribeId;
 
@@ -88,6 +100,21 @@ export default function App() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [legendPinned, setLegendPinned] = useState<boolean>(loadInitialLegendPinned);
   const [legendPreviewTribeId, setLegendPreviewTribeId] = useState<TribeId>('naiat');
+  const [customVisuals, setCustomVisuals] = useState<Record<string, CustomNpcVisual>>({});
+  const customVisualsRef = useRef<Record<string, CustomNpcVisual>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadAllCustomNpcVisuals().then((loaded) => {
+      if (!cancelled) {
+        customVisualsRef.current = loaded;
+        setCustomVisuals(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -163,6 +190,97 @@ export default function App() {
         [npcId]: next,
       },
     }));
+  };
+
+  const handleUploadNpcPortrait = async (npcId: string, file: File) => {
+    const dataUrl = await processUploadedPortraitFile(file);
+    const existing = customVisualsRef.current[npcId];
+    const updatedRecord: CustomNpcVisual = {
+      ...existing,
+      npcId,
+      imageDataUrl: dataUrl,
+      source: 'upload',
+      styleLabel: 'Uploaded Art',
+      updatedAt: Date.now(),
+    };
+    const nextMap = { ...customVisualsRef.current, [npcId]: updatedRecord };
+    customVisualsRef.current = nextMap;
+    setCustomVisuals(nextMap);
+    await saveCustomNpcVisual(updatedRecord);
+  };
+
+  const handleGenerateNpcPortrait = async (npc: NpcCharacter, style: PortraitGenStyle) => {
+    const nextSeed = Math.floor(Math.random() * 900000) + 100000;
+    const dataUrl = await generateUniqueNpcPortraitDataUrl(
+      npc,
+      style,
+      nextSeed,
+      buildArchivalPortraitSvgString,
+    );
+    const styleLabel = PORTRAIT_GEN_STYLES.find((s) => s.id === style)?.label ?? 'Generated';
+    const existing = customVisualsRef.current[npc.id];
+    const updatedRecord: CustomNpcVisual = {
+      ...existing,
+      npcId: npc.id,
+      imageDataUrl: dataUrl,
+      source: 'generated',
+      genStyle: style,
+      styleLabel,
+      seed: nextSeed,
+      updatedAt: Date.now(),
+    };
+    const nextMap = { ...customVisualsRef.current, [npc.id]: updatedRecord };
+    customVisualsRef.current = nextMap;
+    setCustomVisuals(nextMap);
+    await saveCustomNpcVisual(updatedRecord);
+  };
+
+  const handleResetNpcPortrait = async (npcId: string) => {
+    const existing = customVisualsRef.current[npcId];
+    if (!existing) return;
+    const hasPrefs =
+      existing.ringStyle !== undefined ||
+      existing.showNameBanner !== undefined ||
+      Boolean(existing.trackerTag?.trim());
+
+    if (hasPrefs) {
+      const cleaned: CustomNpcVisual = {
+        npcId,
+        source: 'default',
+        ringStyle: existing.ringStyle,
+        showNameBanner: existing.showNameBanner,
+        trackerTag: existing.trackerTag,
+        updatedAt: Date.now(),
+      };
+      const nextMap = { ...customVisualsRef.current, [npcId]: cleaned };
+      customVisualsRef.current = nextMap;
+      setCustomVisuals(nextMap);
+      await saveCustomNpcVisual(cleaned);
+    } else {
+      const nextMap = { ...customVisualsRef.current };
+      delete nextMap[npcId];
+      customVisualsRef.current = nextMap;
+      setCustomVisuals(nextMap);
+      await deleteCustomNpcVisual(npcId);
+    }
+  };
+
+  const handleUpdateNpcVisualPrefs = (
+    npcId: string,
+    prefs: { ringStyle?: TokenRingStyle; showNameBanner?: boolean; trackerTag?: string },
+  ) => {
+    const existing = customVisualsRef.current[npcId];
+    const updatedRecord: CustomNpcVisual = {
+      ...existing,
+      npcId,
+      source: existing?.source ?? 'default',
+      ...prefs,
+      updatedAt: Date.now(),
+    };
+    const nextMap = { ...customVisualsRef.current, [npcId]: updatedRecord };
+    customVisualsRef.current = nextMap;
+    setCustomVisuals(nextMap);
+    void saveCustomNpcVisual(updatedRecord);
   };
 
   const handleExportMarkdown = () => {
@@ -265,7 +383,7 @@ export default function App() {
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <Users className="w-4 h-4 shrink-0" />
-              <span className="truncate">All NPC Sheets</span>
+              <span className="truncate">NPC Directory</span>
             </span>
             <span className="text-xs font-mono tabular-nums text-[#646770] shrink-0">
               {VISTANI_NPCS.length}
@@ -376,7 +494,7 @@ export default function App() {
                 {activeTribe
                   ? `${activeTribe.name} (${activeTribe.tasque})`
                   : activeView === 'npcs'
-                    ? 'All NPC Sheets'
+                    ? 'NPC Directory'
                     : 'Route & Rituals'}
               </span>
             </div>
@@ -423,12 +541,22 @@ export default function App() {
                 onChangeNote={(note) => handleChangeNote(activeTribe.id, note)}
                 npcStates={savedState.npcStates}
                 onUpdateNpcState={handleUpdateNpcState}
+                customVisuals={customVisuals}
+                onUploadNpcPortrait={handleUploadNpcPortrait}
+                onGenerateNpcPortrait={handleGenerateNpcPortrait}
+                onResetNpcPortrait={handleResetNpcPortrait}
+                onUpdateNpcVisualPrefs={handleUpdateNpcVisualPrefs}
               />
             ) : activeView === 'npcs' ? (
               <NpcDirectoryView
                 npcStates={savedState.npcStates}
                 onUpdateNpcState={handleUpdateNpcState}
                 onSelectTribe={(id) => handleSelectView(id)}
+                customVisuals={customVisuals}
+                onUploadNpcPortrait={handleUploadNpcPortrait}
+                onGenerateNpcPortrait={handleGenerateNpcPortrait}
+                onResetNpcPortrait={handleResetNpcPortrait}
+                onUpdateNpcVisualPrefs={handleUpdateNpcVisualPrefs}
               />
             ) : (
               <RouteAndRitualsView onSelectTribe={(id) => handleSelectView(id)} />
