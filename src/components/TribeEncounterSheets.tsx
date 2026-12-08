@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Dices,
   Heart,
+  MessageSquare,
   Moon,
   RotateCcw,
   Shield,
@@ -20,6 +21,7 @@ import type {
 } from '../types/vistani';
 import { getDefaultNpcRuntimeState, NpcSheetPanel } from './NpcSheetPanel';
 import { NpcAvatar } from './NpcVisuals';
+import { NpcDialogueRunner } from './NpcDialogueRunner';
 import type { CustomNpcVisual, PortraitGenStyle, TokenRingStyle } from '../utils/portraitStorage';
 
 const ENCOUNTER_CONDITIONS = [
@@ -95,6 +97,9 @@ export function TribeEncounterSheets({
   const [viewMode, setViewMode] = useState<'board' | 'focused'>('board');
   const [focusedNpcId, setFocusedNpcId] = useState<string>(campNpcs[0]?.id ?? '');
   const [expandedSheetIds, setExpandedSheetIds] = useState<string[]>([]);
+  const [openDialogueIds, setOpenDialogueIds] = useState<string[]>(() =>
+    !compactTray && campNpcs[0] ? [campNpcs[0].id] : [],
+  );
   const [customDeltas, setCustomDeltas] = useState<Record<string, string>>({});
   const [initiatives, setInitiatives] = useState<Record<string, { total: number; die: number }>>({});
   const [roundNumber, setRoundNumber] = useState<number>(1);
@@ -103,6 +108,19 @@ export function TribeEncounterSheets({
 
   const getRuntime = (npc: NpcCharacter): NpcRuntimeState =>
     npcStates[npc.id] ?? getDefaultNpcRuntimeState(npc);
+
+  const toggleDialogueRunner = (npcId: string) => {
+    setOpenDialogueIds((prev) =>
+      prev.includes(npcId) ? prev.filter((id) => id !== npcId) : [...prev, npcId],
+    );
+  };
+
+  const appendNpcNote = (npc: NpcCharacter, line: string) => {
+    const runtime = getRuntime(npc);
+    const trimmed = runtime.note.trim();
+    const nextNote = trimmed ? `${trimmed}\n- ${line}` : `- ${line}`;
+    onUpdateNpcState(npc.id, { ...runtime, note: nextNote });
+  };
 
   const adjustNpcHp = (npc: NpcCharacter, delta: number) => {
     const runtime = getRuntime(npc);
@@ -444,15 +462,52 @@ export function TribeEncounterSheets({
                   </div>
                 </div>
 
-                {/* Quick Encounter Note */}
-                <input
-                  type="text"
-                  value={runtime.note}
-                  onChange={(e) => onUpdateNpcState(npc.id, { ...runtime, note: e.target.value })}
-                  placeholder={`Quick note for ${npc.name.split(' ')[0]}...`}
-                  aria-label={`Quick encounter note for ${npc.name}`}
-                  className="w-full rounded-md bg-[#FFFFFF] border border-[#D6D2C7] px-2.5 py-1.5 text-xs text-[#2D3038] placeholder:text-[#868890] focus:outline-none focus:border-[#6E2B3A]"
-                />
+                {/* Quick Dialogue Toggle + Encounter Note */}
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleDialogueRunner(npc.id)}
+                    aria-expanded={openDialogueIds.includes(npc.id)}
+                    className={`w-full inline-flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors ${
+                      openDialogueIds.includes(npc.id)
+                        ? 'bg-[#6E2B3A] border-[#6E2B3A] text-[#FAF8F5]'
+                        : 'bg-[#FFFFFF] border-[#D6D2C7] text-[#6E2B3A] hover:border-[#6E2B3A] hover:bg-[#F8ECEE]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquare className="w-3 h-3" />
+                      Roleplay Dialogue Cues
+                    </span>
+                    {openDialogueIds.includes(npc.id) ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+
+                  {openDialogueIds.includes(npc.id) && (
+                    <NpcDialogueRunner
+                      npc={npc}
+                      tribe={tribe}
+                      attitude={runtime.attitude}
+                      perspective={perspective}
+                      onUpdateAttitude={(next) =>
+                        onUpdateNpcState(npc.id, { ...runtime, attitude: next })
+                      }
+                      onAppendNote={(line) => appendNpcNote(npc, line)}
+                      compact
+                    />
+                  )}
+
+                  <input
+                    type="text"
+                    value={runtime.note}
+                    onChange={(e) => onUpdateNpcState(npc.id, { ...runtime, note: e.target.value })}
+                    placeholder={`Quick note for ${npc.name.split(' ')[0]}...`}
+                    aria-label={`Quick encounter note for ${npc.name}`}
+                    className="w-full rounded-md bg-[#FFFFFF] border border-[#D6D2C7] px-2.5 py-1.5 text-xs text-[#2D3038] placeholder:text-[#868890] focus:outline-none focus:border-[#6E2B3A]"
+                  />
+                </div>
               </article>
             );
           })}
@@ -882,6 +937,55 @@ export function TribeEncounterSheets({
                         </span>
                       )}
                     </div>
+                  </div>
+
+                  {/* Interactive Miniature Roleplay Dialogue Runner */}
+                  <div className="space-y-2.5 pt-2 border-t border-[#ECE9E1]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#52555E] inline-flex items-center gap-1.5">
+                        <MessageSquare className="w-3.5 h-3.5 text-[#6E2B3A]" />
+                        Miniature Dialogue Runner
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleDialogueRunner(npc.id)}
+                        aria-expanded={openDialogueIds.includes(npc.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
+                          openDialogueIds.includes(npc.id)
+                            ? 'bg-[#6E2B3A] border-[#6E2B3A] text-[#FAF8F5]'
+                            : 'bg-[#F8ECEE] border-[#B97A88] text-[#6E2B3A] hover:bg-[#6E2B3A] hover:text-[#FAF8F5]'
+                        }`}
+                      >
+                        {openDialogueIds.includes(npc.id) ? (
+                          <>
+                            <ChevronUp className="w-3 h-3" />
+                            Hide Dialogue Cues
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-3 h-3" />
+                            Run Roleplay Cues
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {openDialogueIds.includes(npc.id) ? (
+                      <NpcDialogueRunner
+                        npc={npc}
+                        tribe={tribe}
+                        attitude={runtime.attitude}
+                        perspective={perspective}
+                        onUpdateAttitude={(next) =>
+                          onUpdateNpcState(npc.id, { ...runtime, attitude: next })
+                        }
+                        onAppendNote={(line) => appendNpcNote(npc, line)}
+                      />
+                    ) : (
+                      <p className="text-xs italic font-display text-[#454851] bg-[#FAF9F6] border border-[#E5E1D8] rounded-md px-3 py-2 line-clamp-2">
+                        {npc.voiceCue}
+                      </p>
+                    )}
                   </div>
 
                   {/* Individual Quick Encounter Notes */}

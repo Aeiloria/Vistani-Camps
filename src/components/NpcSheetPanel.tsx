@@ -21,6 +21,7 @@ import type {
 } from '../types/vistani';
 import { TRIBE_CAMPS } from '../data/vistaniData';
 import { NpcAvatar, NpcVisualStudio } from './NpcVisuals';
+import { NpcDialogueRunner } from './NpcDialogueRunner';
 import type { CustomNpcVisual, PortraitGenStyle, TokenRingStyle } from '../utils/portraitStorage';
 
 type RollMode = 'normal' | 'advantage' | 'disadvantage';
@@ -790,6 +791,22 @@ export function NpcSheetPanel({
             <blockquote className="rounded-lg border border-[#DCD8CE] bg-[#FFFFFF] px-4 py-3 font-display text-base italic text-[#2D3038] leading-relaxed">
               {npc.voiceCue}
             </blockquote>
+
+            {tribe && (
+              <NpcDialogueRunner
+                key={`panel-dlg-${npc.id}`}
+                npc={npc}
+                tribe={tribe}
+                attitude={runtime.attitude}
+                perspective={perspective}
+                onUpdateAttitude={(next) => onUpdateRuntime({ ...runtime, attitude: next })}
+                onAppendNote={(line) => {
+                  const trimmed = runtime.note.trim();
+                  const nextNote = trimmed ? `${trimmed}\n- ${line}` : `- ${line}`;
+                  onUpdateRuntime({ ...runtime, note: nextNote });
+                }}
+              />
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs leading-relaxed">
               <div>

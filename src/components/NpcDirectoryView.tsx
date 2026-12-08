@@ -43,6 +43,7 @@ interface NpcDirectoryViewProps {
     npcId: string,
     prefs: { ringStyle?: TokenRingStyle; showNameBanner?: boolean; trackerTag?: string },
   ) => void;
+  onOpenGuideRef?: (refId: string) => void;
 }
 
 const RING_KEYS = Object.keys(TOKEN_RING_STYLES) as TokenRingStyle[];
@@ -56,6 +57,7 @@ export function NpcDirectoryView({
   onGenerateNpcPortrait,
   onResetNpcPortrait,
   onUpdateNpcVisualPrefs,
+  onOpenGuideRef,
 }: NpcDirectoryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [tribeFilter, setTribeFilter] = useState<'all' | TribeId>('all');
@@ -439,7 +441,19 @@ export function NpcDirectoryView({
                           {npc.name}
                         </h3>
                         <p className="text-xs text-[#646770] truncate">
-                          {tribe?.name} · {npc.archetype} · CR{' '}
+                          {onOpenGuideRef && tribe ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenGuideRef(npc.tribeId)}
+                              className="text-[#6E2B3A] hover:underline font-medium"
+                              title={`Open Van Richten's Guide reference for ${tribe.name}`}
+                            >
+                              {tribe.name}
+                            </button>
+                          ) : (
+                            tribe?.name
+                          )}{' '}
+                          · {npc.archetype} · CR{' '}
                           <span className="font-mono tabular-nums">{npc.cr}</span>
                         </p>
                       </div>

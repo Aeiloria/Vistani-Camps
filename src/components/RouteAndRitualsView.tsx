@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Search } from 'lucide-react';
 import { MASTER_RITUALS, TRIBE_CAMPS } from '../data/vistaniData';
+import { inferGuideRefForRitual } from '../data/vanRichtenRefs';
 import type { RitualEntry, TribeId } from '../types/vistani';
+import { RitualCountdownTimer, type TimerSourceKind } from './RitualCountdownTimer';
 
 interface RouteAndRitualsViewProps {
   onSelectTribe: (id: TribeId) => void;
+  onOpenGuideRef: (refId: string) => void;
 }
 
 const RITUAL_CATEGORIES: Array<'All' | RitualEntry['category']> = [
@@ -15,11 +18,53 @@ const RITUAL_CATEGORIES: Array<'All' | RitualEntry['category']> = [
   'Fate & Mists',
 ];
 
-export function RouteAndRitualsView({ onSelectTribe }: RouteAndRitualsViewProps) {
+function getDefaultDurationForRitual(ritual: RitualEntry): {
+  seconds: number;
+  kind: TimerSourceKind;
+} {
+  const lower = `${ritual.name} ${ritual.category}`.toLowerCase();
+  if (lower.includes('curse') || lower.includes('mortu') || lower.includes('exile')) {
+    return { seconds: 86400, kind: 'vistani-curse' };
+  }
+  if (lower.includes('hag') || lower.includes('nightmare')) {
+    return { seconds: 3600, kind: 'hag-coven' };
+  }
+  if (lower.includes('doroq') || lower.includes('funeral') || lower.includes('pyre')) {
+    return { seconds: 3600, kind: 'camp-ritual' };
+  }
+  return { seconds: 600, kind: 'camp-ritual' };
+}
+
+export function RouteAndRitualsView({
+  onSelectTribe,
+  onOpenGuideRef,
+}: RouteAndRitualsViewProps) {
   const [ritualFilter, setRitualFilter] = useState<'All' | RitualEntry['category']>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [timerLaunchRequest, setTimerLaunchRequest] = useState<{
+    nonce: number;
+    name: string;
+    kind: TimerSourceKind;
+    durationSeconds: number;
+    escapeClause: string;
+  } | null>(null);
 
   const orderedRoute = [...TRIBE_CAMPS].sort((a, b) => a.routeOrder - b.routeOrder);
+
+  const handleTrackRitual = (ritual: RitualEntry) => {
+    const { seconds, kind } = getDefaultDurationForRitual(ritual);
+    setTimerLaunchRequest({
+      nonce: Date.now(),
+      name: ritual.name,
+      kind,
+      durationSeconds: seconds,
+      escapeClause: ritual.dmTableHook,
+    });
+    const el = document.getElementById('ritual-countdown-timers');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const filteredRituals = MASTER_RITUALS.filter((ritual) => {
     const matchesCategory = ritualFilter === 'All' || ritual.category === ritualFilter;
@@ -47,6 +92,9 @@ export function RouteAndRitualsView({ onSelectTribe }: RouteAndRitualsViewProps)
         </p>
       </section>
 
+      {/* Active Curse & Ritual Countdown Timer */}
+      <RitualCountdownTimer externalAddRequest={timerLaunchRequest} />
+
       {/* Post-Tser Pool Barovia Route */}
       <section className="space-y-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -56,11 +104,18 @@ export function RouteAndRitualsView({ onSelectTribe }: RouteAndRitualsViewProps)
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {orderedRoute.map((tribe, index) => (
-            <button
+            <div
               key={tribe.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => onSelectTribe(tribe.id)}
-              className="group text-left p-5 rounded-lg bg-[#FFFFFF] border border-[#DBD7CD] hover:border-[#6E2B3A]/70 transition-colors flex flex-col justify-between gap-3"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectTribe(tribe.id);
+                }
+              }}
+              className="group cursor-pointer text-left p-5 rounded-lg bg-[#FFFFFF] border border-[#DBD7CD] hover:border-[#6E2B3A]/70 transition-colors flex flex-col justify-between gap-3 focus:outline-none focus:border-[#6E2B3A]"
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-3 text-xs text-[#646770]">
@@ -78,11 +133,24 @@ export function RouteAndRitualsView({ onSelectTribe }: RouteAndRitualsViewProps)
                 <p className="text-xs font-medium text-[#6E2B3A]">{tribe.epithet}</p>
                 <p className="text-sm text-[#4F525B] leading-relaxed pt-1">{tribe.routeRole}</p>
               </div>
-              <div className="pt-3 border-t border-[#ECE9E1] text-xs text-[#646770] flex items-center justify-between gap-2">
-                <span>{tribe.caravan.wagonCount}</span>
-                <span className="font-mono tabular-nums">{tribe.caravan.population}</span>
+              <div className="pt-3 border-t border-[#ECE9E1] text-xs text-[#646770] flex flex-wrap items-center justify-between gap-2">
+                <span className="truncate">
+                  {tribe.caravan.wagonCount} ·{' '}
+                  <span className="font-mono tabular-nums">{tribe.caravan.population}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenGuideRef(tribe.id);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-[#D6D2C7] bg-[#F7F6F2] text-[#6E2B3A] hover:border-[#6E2B3A] hover:bg-[#F8ECEE] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  Guide Ref
+                </button>
               </div>
-            </button>
+            </div>
           ))}
         </div>
       </section>
@@ -187,6 +255,24 @@ export function RouteAndRitualsView({ onSelectTribe }: RouteAndRitualsViewProps)
                   <p className="text-xs text-[#646770]">
                     Exceptions: <span className="text-[#3C3F47]">{ritual.exceptions}</span>
                   </p>
+                  <div className="pt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleTrackRitual(ritual)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-[#D6D2C7] bg-[#FFFFFF] text-[#6E2B3A] hover:border-[#6E2B3A] hover:bg-[#F8ECEE] transition-colors whitespace-nowrap"
+                    >
+                      <Clock className="w-3 h-3" />
+                      Track Timer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenGuideRef(inferGuideRefForRitual(ritual))}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-[#D6D2C7] bg-[#F7F6F2] text-[#3C3F47] hover:border-[#6E2B3A] hover:text-[#6E2B3A] transition-colors whitespace-nowrap"
+                    >
+                      <BookOpen className="w-3 h-3" />
+                      Van Richten Ref
+                    </button>
+                  </div>
                 </div>
                 <div className="lg:col-span-8 space-y-2.5">
                   <p className="text-sm text-[#383B43] leading-relaxed">{ritual.description}</p>

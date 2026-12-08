@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "DossierNote": {
+      "title": "DossierNote",
+      "description": "A Dungeon Master field research dossier or lore annotation referencing Van Richten's Guide to the Vistani.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning DM.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short archival heading for the research entry.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "description": "Lore classification category.",
+          "enum": ["tasque", "tribe", "daily-life", "customs", "curses", "general"]
+        },
+        "subjectTag": {
+          "type": "string",
+          "description": "Specific tasque, tribe, or custom referenced.",
+          "maxLength": 60
+        },
+        "chapterRef": {
+          "type": "string",
+          "description": "Citation to Van Richten's Guide to the Vistani chapter or section.",
+          "maxLength": 100
+        },
+        "body": {
+          "type": "string",
+          "description": "Detailed DM notes and findings.",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the entry is pinned to the top of the DM archive."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the dossier was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the dossier was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "subjectTag",
+        "chapterRef",
+        "body",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CampRecord": {
+      "title": "CampRecord",
+      "description": "Synchronized camp state for a Vistani tribe including Standing Signal, spotted tells, and DM field notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning DM.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tribeId": {
+          "type": "string",
+          "description": "Canonical Vistani tribe or exile identifier.",
+          "enum": ["kamii", "equaar", "vatraska", "naiat", "corvara", "canjar", "zarovan", "mortu"]
+        },
+        "signal": {
+          "type": "string",
+          "description": "Active Standing Signal status color for the tribe.",
+          "enum": ["green", "yellow", "red"]
+        },
+        "spottedTells": {
+          "type": "array",
+          "description": "Bounded list of micro-tell IDs observed by the party (max 12)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "DM session notes for this camp.",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the camp record was first synced."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the camp record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "tribeId",
+        "signal",
+        "spottedTells",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/dossierNotes/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/DossierNote"
+      },
+      "description": "Private DM research dossiers and Van Richten lore annotations owned by a specific authenticated user."
+    },
+    "/users/{userId}/campRecords/{tribeId}": {
+      "schema": {
+        "$ref": "#/entities/CampRecord"
+      },
+      "description": "Private DM camp Standing Signals, spotted tells, and session notes per Vistani tribe owned by a specific authenticated user."
+    }
+  }
+}

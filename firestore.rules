@@ -1,0 +1,213 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTribeId(tribeId) {
+      return tribeId in ['kamii', 'equaar', 'vatraska', 'naiat', 'corvara', 'canjar', 'zarovan', 'mortu'];
+    }
+
+    function isValidDossierNote(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'category',
+          'subjectTag',
+          'chapterRef',
+          'body',
+          'pinned',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'category',
+          'subjectTag',
+          'chapterRef',
+          'body',
+          'pinned',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.category is string
+        && data.category in ['tasque', 'tribe', 'daily-life', 'customs', 'curses', 'general']
+        && data.subjectTag is string
+        && data.subjectTag.size() <= 60
+        && data.chapterRef is string
+        && data.chapterRef.size() <= 100
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 8000
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCampRecord(data, userId, tribeId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'tribeId',
+          'signal',
+          'spottedTells',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'tribeId',
+          'signal',
+          'spottedTells',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.tribeId is string
+        && isValidTribeId(data.tribeId)
+        && data.tribeId == tribeId
+        && data.signal is string
+        && data.signal in ['green', 'yellow', 'red']
+        && data.spottedTells is list
+        && data.spottedTells.size() <= 12
+        && (data.spottedTells.size() == 0 || (data.spottedTells[0] is string && data.spottedTells[0].size() <= 64))
+        && data.notes is string
+        && data.notes.size() <= 4000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // DM Field Research Dossiers & Lore Annotations
+    match /users/{userId}/dossierNotes/{noteId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId)
+        && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && isValidDossierNote(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && isValidDossierNote(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit Dossier Content
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'subjectTag', 'chapterRef', 'body', 'pinned', 'updatedAt'])
+          // Action: Toggle Pin Only
+          || incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(noteId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // DM Tribe Camp Synced Records
+    match /users/{userId}/campRecords/{tribeId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(tribeId)
+        && isValidTribeId(tribeId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId)
+        && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(tribeId)
+        && isValidTribeId(tribeId)
+        && isValidCampRecord(incoming(), userId, tribeId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(tribeId)
+        && isValidTribeId(tribeId)
+        && isValidCampRecord(incoming(), userId, tribeId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().tribeId == existing().tribeId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Sync Camp State
+          incoming().diff(existing()).affectedKeys().hasOnly(['signal', 'spottedTells', 'notes', 'updatedAt'])
+          // Action: Update Standing Signal Only
+          || incoming().diff(existing()).affectedKeys().hasOnly(['signal', 'updatedAt'])
+          // Action: Update Spotted Tells Only
+          || incoming().diff(existing()).affectedKeys().hasOnly(['spottedTells', 'updatedAt'])
+          // Action: Update Session Notes Only
+          || incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(tribeId)
+        && isValidTribeId(tribeId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

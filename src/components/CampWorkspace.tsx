@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  BookOpen,
   Eye,
   EyeOff,
   CheckSquare,
@@ -26,12 +27,18 @@ import {
   NaiatTools,
   ZarovanTools,
 } from './tools/BoemManusaTools';
-import { SIGNAL_META, SIGNAL_ORDER } from './StandingSignalLegend';
+import {
+  SIGNAL_META,
+  SIGNAL_ORDER,
+  StandingSignalTooltip,
+} from './StandingSignalLegend';
 import { getNpcsByTribe } from '../data/npcData';
 import { getDefaultNpcRuntimeState } from './NpcSheetPanel';
 import { MINI_RPG_SCENARIOS } from '../data/miniRpgData';
 import { InteractionMiniRpg } from './InteractionMiniRpg';
 import { TribeEncounterSheets } from './TribeEncounterSheets';
+import { TribeNpcRoleplayStrip } from './TribeNpcRoleplayStrip';
+import { FloatingDiceRoller } from './FloatingDiceRoller';
 import type { NpcCharacter } from '../types/vistani';
 import type { CustomNpcVisual, PortraitGenStyle, TokenRingStyle } from '../utils/portraitStorage';
 
@@ -41,7 +48,8 @@ interface CampWorkspaceProps {
   onToggleTell: (tellId: string) => void;
   activeSignal: SignalLevel;
   onChangeSignal: (level: SignalLevel) => void;
-  onOpenSignalLegend: () => void;
+  onOpenSignalLegend: (pinPanel?: boolean) => void;
+  onOpenGuideRef: (refId: string) => void;
   sessionNote: string;
   onChangeNote: (note: string) => void;
   npcStates: Record<string, NpcRuntimeState>;
@@ -78,6 +86,7 @@ export function CampWorkspace({
   activeSignal,
   onChangeSignal,
   onOpenSignalLegend,
+  onOpenGuideRef,
   sessionNote,
   onChangeNote,
   npcStates,
@@ -89,6 +98,14 @@ export function CampWorkspace({
   onUpdateNpcVisualPrefs,
 }: CampWorkspaceProps) {
   const campNpcs = getNpcsByTribe(tribe.id);
+  const tasqueRefId =
+    tribe.tasque === 'Kaldresh'
+      ? 'kaldresh'
+      : tribe.tasque === 'Boem'
+        ? 'boem'
+        : tribe.tasque === 'Manusa'
+          ? 'manusa'
+          : 'mortu';
   const [activeTab, setActiveTab] = useState<CampTab>('overview');
   const [encounterTrayOpen, setEncounterTrayOpen] = useState<boolean>(false);
   const [encounterMode, setEncounterMode] = useState<EncounterMode>('wanderers');
@@ -154,7 +171,14 @@ export function CampWorkspace({
           <div className="absolute bottom-0 inset-x-0 p-6 lg:p-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs text-[#E8D5B7]">
-                {tribe.tasque} Tasque · {tribe.routeLocation} · {tribe.eraAesthetic}
+                <button
+                  type="button"
+                  onClick={() => onOpenGuideRef(tasqueRefId)}
+                  className="underline decoration-[#E8D5B7]/60 underline-offset-2 hover:text-[#FAF8F4] transition-colors"
+                >
+                  {tribe.tasque} Tasque
+                </button>{' '}
+                · {tribe.routeLocation} · {tribe.eraAesthetic}
               </p>
               <h1 className="text-4xl lg:text-5xl font-semibold text-[#FAF8F4] tracking-tight">
                 {tribe.name}{' '}
@@ -163,9 +187,19 @@ export function CampWorkspace({
                 </span>
               </h1>
             </div>
-            <div className="text-xs text-[#ECE9E1] font-mono tabular-nums space-y-0.5 md:text-right shrink-0">
-              <p>{tribe.caravan.wagonCount}</p>
-              <p className="text-[#D2CFC7]">{tribe.caravan.population}</p>
+            <div className="flex flex-col md:items-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onOpenGuideRef(tribe.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#FAF8F4]/95 text-[#6E2B3A] border border-[#E6D6C7] hover:bg-[#FFFFFF] transition-colors whitespace-nowrap self-start md:self-end"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Van Richten&apos;s Guide: {tribe.name}
+              </button>
+              <div className="text-xs text-[#ECE9E1] font-mono tabular-nums space-y-0.5 md:text-right">
+                <p>{tribe.caravan.wagonCount}</p>
+                <p className="text-[#D2CFC7]">{tribe.caravan.population}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -218,15 +252,27 @@ export function CampWorkspace({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenSignalLegend}
-            title={`${activeSignalMeta.label}: ${currentSignalData.campReaction} (Click to open Standing Signal Legend)`}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${activeSignalMeta.buttonToneClass}`}
+          <StandingSignalTooltip
+            tribe={tribe}
+            currentLevel={activeSignal}
+            onChangeSignal={onChangeSignal}
+            onOpenLegend={onOpenSignalLegend}
+            align="right"
           >
-            <Info className="w-3.5 h-3.5 shrink-0" />
-            Standing: {activeSignalMeta.label}
-          </button>
+            <button
+              type="button"
+              onClick={() => onOpenSignalLegend(false)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${activeSignalMeta.buttonToneClass}`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  activeSignal === 'red3' ? 'bg-[#FAF8F5]' : activeSignalMeta.dotClass
+                }`}
+              />
+              Standing: {activeSignalMeta.label}
+              <Info className="w-3.5 h-3.5 shrink-0 opacity-80" />
+            </button>
+          </StandingSignalTooltip>
 
           <button
             type="button"
@@ -335,15 +381,47 @@ export function CampWorkspace({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5 border-t border-[#DFDBD2] text-sm">
               <div>
-                <p className="text-xs text-[#646770] mb-1">Inherent Bloodline Power</p>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <p className="text-xs text-[#646770]">Inherent Bloodline Power</p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGuideRef(tribe.id)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E2B3A] hover:underline"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    Guide Ref
+                  </button>
+                </div>
                 <p className="text-[#383B43] leading-relaxed">{tribe.bloodlinePower}</p>
               </div>
               <div>
-                <p className="text-xs text-[#646770] mb-1">Relationship to the Mists</p>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <p className="text-xs text-[#646770]">Relationship to the Mists</p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGuideRef('mist-navigation')}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E2B3A] hover:underline"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    Guide Ref
+                  </button>
+                </div>
                 <p className="text-[#383B43] leading-relaxed">{tribe.mistRelationship}</p>
               </div>
             </div>
           </section>
+
+          {/* Interactive Camp NPCs & Miniature Text-Based Dialogue Runner */}
+          <TribeNpcRoleplayStrip
+            key={`roleplay-strip-${tribe.id}`}
+            tribe={tribe}
+            campNpcs={campNpcs}
+            npcStates={npcStates}
+            onUpdateNpcState={onUpdateNpcState}
+            perspective={perspective}
+            customVisuals={customVisuals}
+            onOpenNpcSheetsTab={() => setActiveTab('npcs')}
+          />
 
           {/* Specialized Interactive Tribe Module */}
           <div className="pt-6 border-t border-[#DCD8CE]">
@@ -399,7 +477,17 @@ export function CampWorkspace({
       {activeTab === 'caravan' && (
         <div className="space-y-10">
           <section className="space-y-4">
-            <h2 className="text-2xl font-semibold text-[#2D3038]">Caravan Physical Footprint</h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-2xl font-semibold text-[#2D3038]">Caravan Physical Footprint</h2>
+              <button
+                type="button"
+                onClick={() => onOpenGuideRef('vardo')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E2B3A] hover:underline"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Van Richten&apos;s Guide: Vardo Architecture
+              </button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-5 border-t border-[#DCD8CE] pt-5 text-sm">
               <div>
                 <p className="text-xs text-[#646770] mb-1">Population & Composition</p>
@@ -540,11 +628,25 @@ export function CampWorkspace({
             <h2 className="text-2xl font-semibold text-[#2D3038]">Tribe-Specific Rituals & Laws</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-[#6E2B3A]">Evening Doroq</p>
+                <button
+                  type="button"
+                  onClick={() => onOpenGuideRef('doroq')}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E2B3A] hover:underline"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  Evening Doroq
+                </button>
                 <p className="text-[#3C3F47] leading-relaxed">{tribe.ritualNotes.doroq}</p>
               </div>
               <div className="space-y-1">
-                <p className="text-xs font-medium text-[#6E2B3A]">Midnight Blue-Moon Rite</p>
+                <button
+                  type="button"
+                  onClick={() => onOpenGuideRef('lunacy')}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E2B3A] hover:underline"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  Midnight Blue-Moon Rite
+                </button>
                 <p className="text-[#3C3F47] leading-relaxed">{tribe.ritualNotes.midnightRite}</p>
               </div>
               <div className="space-y-1">
@@ -552,7 +654,14 @@ export function CampWorkspace({
                 <p className="text-[#3C3F47] leading-relaxed">{tribe.ritualNotes.funeralAndDeath}</p>
               </div>
               <div className="space-y-1">
-                <p className="text-xs font-medium text-[#6E2B3A]">Unbreakable Law / Exception</p>
+                <button
+                  type="button"
+                  onClick={() => onOpenGuideRef('prastona-bloodline')}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E2B3A] hover:underline"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  Unbreakable Law / Exception
+                </button>
                 <p className="text-[#3C3F47] leading-relaxed">{tribe.ritualNotes.specialLaw}</p>
               </div>
             </div>
@@ -737,7 +846,7 @@ export function CampWorkspace({
               <div className="flex items-center gap-4">
                 <button
                   type="button"
-                  onClick={onOpenSignalLegend}
+                  onClick={() => onOpenSignalLegend(false)}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E2B3A] hover:underline transition-colors whitespace-nowrap"
                 >
                   <Info className="w-3.5 h-3.5" />
@@ -765,12 +874,17 @@ export function CampWorkspace({
                     type="button"
                     onClick={() => onChangeSignal(opt.id)}
                     title={`${signalInfo.title} — ${signalInfo.campReaction}`}
-                    className={`px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                       isSelected
                         ? opt.buttonToneClass
                         : 'bg-[#FFFFFF] border-[#D6D2C7] text-[#52555E] hover:text-[#2D3038]'
                     }`}
                   >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isSelected && opt.id === 'red3' ? 'bg-[#FAF8F5]' : opt.dotClass
+                      }`}
+                    />
                     {opt.label}
                   </button>
                 );
@@ -805,9 +919,14 @@ export function CampWorkspace({
                 <p className="text-[#3C3F47]">{tribe.signals.smallHighLevelInsult}</p>
               </div>
               <div>
-                <p className="text-xs font-medium text-[#8E1F2E] mb-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenGuideRef('five-curses')}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8E1F2E] hover:underline mb-1"
+                >
+                  <BookOpen className="w-3 h-3" />
                   Escape-Clause Curse Template
-                </p>
+                </button>
                 <p className="italic text-[#3C3F47]">{tribe.signals.curseTemplate}</p>
               </div>
               <div>
@@ -834,6 +953,9 @@ export function CampWorkspace({
           </section>
         </div>
       )}
+
+      {/* Floating Compact D&D Dice Roller (d20, d6, d8 & Polyhedral Set) */}
+      <FloatingDiceRoller tribeName={tribe.name} />
     </div>
   );
 }
